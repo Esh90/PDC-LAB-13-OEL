@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SolrShop — Smart Product Search</title>
+<style>
+:root {
+  --primary: #2563eb;
+  --primary-dark: #1d4ed8;
+  --accent: #f59e0b;
+  --danger: #ef4444;
+  --success: #22c55e;
+  --bg: #f8fafc;
+  --card: #ffffff;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #64748b;
+  --light: #f1f5f9;
+  --radius: 12px;
+  --shadow: 0 1px 3px rgba(0,0,0,.08), 0 4px 12px rgba(0,0,0,.05);
+  --shadow-lg: 0 10px 40px rgba(0,0,0,.12);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+
+/* ══ HEADER ══════════════════════════════════════════════ */
+header {
+  background: #fff;
+  border-bottom: 1px solid var(--border);
+  padding: 0 2rem;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  box-shadow: 0 1px 8px rgba(0,0,0,.06);
+}
+.logo {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--primary);
+  white-space: nowrap;
+  text-decoration: none;
+  letter-spacing: -0.5px;
+}
+.logo em { color: var(--accent); font-style: normal; }
+
+/* ══ SEARCH HERO ══════════════════════════════════════════ */
+.hero {
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 60%, #3b82f6 100%);
+  padding: 2.5rem 2rem;
+  text-align: center;
+}
+.hero h1 { color: #fff; font-size: 1.4rem; font-weight: 600; margin-bottom: 1.25rem; opacity: .9; }
+.search-wrapper { position: relative; max-width: 680px; margin: 0 auto; }
+#search-input {
+  width: 100%;
+  padding: .9rem 7rem .9rem 1.25rem;
+  font-size: 1rem;
+  border: none;
+  border-radius: 50px;
+  outline: none;
+  background: #fff;
+  color: var(--text);
+  box-shadow: 0 4px 24px rgba(0,0,0,.2);
+}
+.search-actions {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 4px;
+}
+#clear-btn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 50%;
+  display: none;
+  transition: color .15s;
+}
+#clear-btn:hover { color: var(--danger); }
+#search-btn {
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  padding: .6rem 1.4rem;
+  border-radius: 50px;
+  font-size: .9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s;
+}
+#search-btn:hover { background: var(--primary-dark); }
+
+/* Autocomplete */
+#ac-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0; right: 0;
+  background: #fff;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  z-index: 300;
+  overflow: hidden;
+  display: none;
+  text-align: left;
+}
+.ac-item {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .7rem 1.25rem;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  transition: background .1s;
+}
+.ac-item:last-child { border: none; }
+.ac-item:hover { background: #eff6ff; }
+.ac-icon { color: var(--muted); font-size: .85rem; }
+.ac-title { font-size: .9rem; font-weight: 600; color: var(--text); }
+.ac-meta { font-size: .75rem; color: var(--muted); }
+
+/* ══ TOOLBAR ══════════════════════════════════════════════ */
+.toolbar {
+  background: #fff;
+  border-bottom: 1px solid var(--border);
+  padding: .6rem 2rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.result-info { font-size: .85rem; color: var(--muted); }
+.result-info strong { color: var(--text); }
+.active-filters { display: flex; gap: .4rem; flex-wrap: wrap; flex: 1; }
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .25rem .65rem;
+  background: #eff6ff;
+  color: var(--primary);
+  border-radius: 20px;
+  font-size: .78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.filter-pill:hover { background: #dbeafe; }
+.filter-pill .x { font-size: .9rem; line-height: 1; }
+.sort-group { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
+.sort-group label { font-size: .82rem; color: var(--muted); white-space: nowrap; }
+#sort-select {
+  padding: .4rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: .82rem;
+  background: var(--bg);
+  cursor: pointer;
+  color: var(--text);
+}
+
+/* ══ LAYOUT ══════════════════════════════════════════════ */
+.page-body {
+  display: flex;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem;
+  gap: 1.5rem;
+  align-items: flex-start;
+}
+
+/* ══ SIDEBAR ══════════════════════════════════════════════ */
+.sidebar { width: 240px; flex-shrink: 0; display: flex; flex-direction: column; gap: 1rem; }
+.panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.panel-head {
+  padding: .75rem 1rem;
+  font-size: .75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .8px;
+  color: var(--muted);
+  background: var(--light);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.panel-clear {
+  font-size: .72rem;
+  color: var(--primary);
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  display: none;
+}
+.panel-clear:hover { text-decoration: underline; }
+.panel-body { padding: .75rem 1rem; }
+
+/* Price range */
+.price-row { display: flex; gap: .5rem; align-items: center; margin-bottom: .65rem; }
+.price-row input {
+  flex: 1;
+  padding: .45rem .6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: .82rem;
+  width: 0;
+  color: var(--text);
+}
+.price-row span { color: var(--muted); font-size: .8rem; }
+.btn-apply {
+  width: 100%;
+  padding: .45rem;
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: .82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s;
+}
+.btn-apply:hover { background: var(--primary-dark); }
+
+/* Facet list */
+.facet-list { list-style: none; display: flex; flex-direction: column; gap: 1px; }
+.facet-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: .45rem .5rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: .82rem;
+  color: var(--text);
+  transition: all .12s;
+}
+.facet-item:hover { background: #eff6ff; color: var(--primary); }
+.facet-item.selected { background: var(--primary); color: #fff; }
+.facet-badge {
+  font-size: .7rem;
+  padding: 1px 7px;
+  border-radius: 20px;
+  background: var(--border);
+  color: var(--muted);
+  min-width: 24px;
+  text-align: center;
+}
+.facet-item.selected .facet-badge { background: rgba(255,255,255,.25); color: #fff; }
+
+/* ══ RESULTS ══════════════════════════════════════════════ */
+.results-wrap { flex: 1; min-width: 0; }
+#results-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+/* ══ PRODUCT CARD ══════════════════════════════════════════ */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: transform .18s, box-shadow .18s;
+  display: flex;
+  flex-direction: column;
+}
+.card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+.card-banner {
+  height: 6px;
+  background: var(--primary);
+}
+.card-banner.Electronics { background: linear-gradient(90deg,#2563eb,#7c3aed); }
+.card-banner.Books { background: linear-gradient(90deg,#d97706,#f59e0b); }
+.card-banner.Clothing { background: linear-gradient(90deg,#ec4899,#f43f5e); }
+.card-banner.Sports { background: linear-gradient(90deg,#16a34a,#22c55e); }
+.card-banner.Toys { background: linear-gradient(90deg,#dc2626,#f97316); }
+.card-banner.Beauty { background: linear-gradient(90deg,#9333ea,#ec4899); }
+.card-banner.Automotive { background: linear-gradient(90deg,#374151,#6b7280); }
+.card-banner.Home-Kitchen { background: linear-gradient(90deg,#0891b2,#06b6d4); }
+
+.card-body { padding: 1rem; flex: 1; display: flex; flex-direction: column; gap: .4rem; }
+.cat-badge {
+  display: inline-block;
+  font-size: .65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .8px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--light);
+  color: var(--muted);
+  width: fit-content;
+}
+.card-title {
+  font-size: .95rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.35;
+}
+.card-title mark { background: #fef9c3; color: #854d0e; padding: 0 2px; border-radius: 3px; }
+.card-brand { font-size: .78rem; color: var(--muted); }
+.card-desc {
+  font-size: .78rem;
+  color: #475569;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  flex: 1;
+}
+.card-desc mark { background: #dcfce7; color: #166534; padding: 0 2px; border-radius: 3px; }
+.card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: .25rem; }
+.tag {
+  padding: 2px 8px;
+  background: var(--light);
+  color: #475569;
+  font-size: .65rem;
+  border-radius: 20px;
+  font-weight: 500;
+}
+
+.card-footer {
+  padding: .75rem 1rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: .5rem;
+  background: #fafafa;
+}
+.price { font-size: 1.25rem; font-weight: 800; color: var(--text); }
+.price-old { font-size: .7rem; color: var(--muted); }
+.right-meta { text-align: right; }
+.stars { color: var(--accent); font-size: .85rem; }
+.rating-val { font-size: .75rem; color: var(--muted); }
+.stock-ok  { font-size: .7rem; color: var(--success); font-weight: 600; }
+.stock-low { font-size: .7rem; color: var(--accent); font-weight: 600; }
+.stock-out { font-size: .7rem; color: var(--danger); font-weight: 600; }
+
+/* ══ SKELETON LOADING ══════════════════════════════════════ */
+@keyframes shimmer { 0%{background-position:-400px 0} 100%{background-position:400px 0} }
+.skel {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s infinite linear;
+  border-radius: 6px;
+}
+.skeleton-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; padding: 1rem; display: flex; flex-direction: column; gap: .75rem; }
+.sk-banner { height: 6px; }
+.sk-line { height: 12px; }
+.sk-line.w80 { width: 80%; }
+.sk-line.w60 { width: 60%; }
+.sk-line.w100 { width: 100%; }
+.sk-line.h20 { height: 20px; }
+
+/* ══ EMPTY / ERROR ══════════════════════════════════════════ */
+.empty-wrap { grid-column: 1/-1; text-align: center; padding: 4rem 2rem; }
+.empty-icon { font-size: 3rem; margin-bottom: 1rem; }
+.empty-wrap h2 { font-size: 1.25rem; font-weight: 700; margin-bottom: .5rem; color: var(--text); }
+.empty-wrap p { color: var(--muted); font-size: .9rem; }
+
+/* ══ PAGINATION ══════════════════════════════════════════════ */
+#pagination { display: flex; justify-content: center; gap: .35rem; margin-top: 1.5rem; flex-wrap: wrap; }
+.pg-btn {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 .5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  cursor: pointer;
+  font-size: .85rem;
+  color: var(--text);
+  transition: all .12s;
+}
+.pg-btn:hover:not(:disabled) { background: var(--primary); color: #fff; border-color: var(--primary); }
+.pg-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 700; }
+.pg-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+/* ══ RESPONSIVE ══════════════════════════════════════════════ */
+@media(max-width:860px) {
+  .page-body { flex-direction: column; }
+  .sidebar { width: 100%; }
+  #results-grid { grid-template-columns: repeat(auto-fill, minmax(220px,1fr)); }
+}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <a class="logo" href="/">Solr<em>Shop</em></a>
+  <span style="font-size:.75rem;color:var(--muted);margin-left:auto">Apache Solr 8.8.2 &nbsp;|&nbsp; CS-347 PDC Lab</span>
+</header>
+
+<!-- Search Hero -->
+<div class="hero">
+  <h1>Search across 1,000 products indexed in Apache Solr</h1>
+  <div class="search-wrapper">
+    <input id="search-input" type="text" placeholder="Search by product name, brand, category…" autocomplete="off"/>
+    <div class="search-actions">
+      <button id="clear-btn" title="Clear">✕</button>
+      <button id="search-btn">Search</button>
+    </div>
+    <div id="ac-list"></div>
+  </div>
+</div>
+
+<!-- Toolbar -->
+<div class="toolbar">
+  <span class="result-info" id="result-info">Loading…</span>
+  <div class="active-filters" id="active-filters"></div>
+  <div class="sort-group">
+    <label for="sort-select">Sort:</label>
+    <select id="sort-select">
+      <option value="score desc">Relevance</option>
+      <option value="price asc">Price ↑</option>
+      <option value="price desc">Price ↓</option>
+      <option value="rating desc">Rating ↓</option>
+      <option value="rating asc">Rating ↑</option>
+      <option value="stock desc">In Stock First</option>
+    </select>
+  </div>
+</div>
+
+<!-- Body -->
+<div class="page-body">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+
+    <div class="panel">
+      <div class="panel-head">Price Range</div>
+      <div class="panel-body">
+        <div class="price-row">
+          <input type="number" id="min-price" placeholder="Min $" min="0"/>
+          <span>–</span>
+          <input type="number" id="max-price" placeholder="Max $" min="0"/>
+        </div>
+        <button class="btn-apply" id="apply-price">Apply Price Filter</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        Category
+        <span class="panel-clear" id="clear-category" onclick="clearFacet('category')">✕ Clear</span>
+      </div>
+      <div class="panel-body">
+        <ul class="facet-list" id="cat-list"></ul>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        Brand
+        <span class="panel-clear" id="clear-brand" onclick="clearFacet('brand')">✕ Clear</span>
+      </div>
+      <div class="panel-body">
+        <ul class="facet-list" id="brand-list"></ul>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- Results -->
+  <div class="results-wrap">
+    <div id="results-grid"></div>
+    <div id="pagination"></div>
+  </div>
+
+</div>
+
+<script>
+const state = { q:'', category:'', brand:'', minPrice:'', maxPrice:'', sort:'score desc', page:1 };
+let acTimer = null;
+
+// ─── SEARCH ─────────────────────────────────────────────────────────────────
+async function doSearch() {
+  showSkeleton();
+  document.getElementById('pagination').innerHTML = '';
+
+  const p = new URLSearchParams({
+    q:state.q, category:state.category, brand:state.brand,
+    min_price:state.minPrice, max_price:state.maxPrice,
+    sort:state.sort, page:state.page
+  });
+
+  try {
+    const res  = await fetch('/search?' + p);
+    const data = await res.json();
+
+    if (data.error) { showError(data.error); return; }
+
+    renderResults(data.docs);
+    renderFacets(data.facets);
+    renderPagination(data.totalPages, data.currentPage);
+    renderToolbar(data.numFound, data.query);
+    renderActivePills();
+  } catch(e) { showError(e.message); }
+}
+
+// ─── RENDER ──────────────────────────────────────────────────────────────────
+function renderResults(docs) {
+  const g = document.getElementById('results-grid');
+  if (!docs.length) {
+    g.innerHTML = `<div class="empty-wrap"><div class="empty-icon">🔍</div><h2>No results found</h2><p>Try different keywords or remove some filters.</p></div>`;
+    return;
+  }
+  g.innerHTML = docs.map(d => {
+    const rating  = parseFloat(d.rating||0);
+    const stars   = '★'.repeat(Math.round(rating)) + '☆'.repeat(5-Math.round(rating));
+    const stock   = parseInt(d.stock||0);
+    const stockEl = stock===0
+      ? `<span class="stock-out">Out of stock</span>`
+      : stock<20
+      ? `<span class="stock-low">Only ${stock} left!</span>`
+      : `<span class="stock-ok">${stock} in stock</span>`;
+    const cat    = (d.category||'').replace(/\s*&\s*/g,'-').replace(/\s+/g,'-');
+    const tags = (Array.isArray(d.tags) ? d.tags : []).map(t=>`<span class="tag">${t}</span>`).join('');
+    return `
+    <div class="card">
+      <div class="card-banner ${cat}"></div>
+      <div class="card-body">
+        <span class="cat-badge">${d.category||''}</span>
+        <div class="card-title">${d.hl_title||d.title||''}</div>
+        <div class="card-brand">by <strong>${d.brand||''}</strong></div>
+        <div class="card-desc">${d.hl_description||d.description||''}</div>
+        <div class="card-tags">${tags}</div>
+      </div>
+      <div class="card-footer">
+        <div>
+          <div class="price">$${parseFloat(d.price||0).toFixed(2)}</div>
+          ${stockEl}
+        </div>
+        <div class="right-meta">
+          <div class="stars">${stars}</div>
+          <div class="rating-val">${rating.toFixed(1)} / 5.0</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderFacets(facets) {
+  ['category','brand'].forEach(field => {
+    const listId = field==='category' ? 'cat-list' : 'brand-list';
+    const ul   = document.getElementById(listId);
+    const data = facets[field]||{};
+    const entries = Object.entries(data).sort((a,b)=>b[1]-a[1]).slice(0,12);
+    if (!entries.length) { ul.innerHTML='<li style="font-size:.78rem;color:var(--muted);padding:.4rem .5rem">No options</li>'; return; }
+    ul.innerHTML = entries.map(([v,c])=>
+      `<li class="facet-item ${state[field]===v?'selected':''}" onclick="applyFacet('${field}','${v.replace(/'/g,"\\'")}')">
+        <span>${v}</span><span class="facet-badge">${c}</span>
+      </li>`
+    ).join('');
+    document.getElementById(`clear-${field}`).style.display = state[field] ? 'inline' : 'none';
+  });
+}
+
+function renderToolbar(numFound, query) {
+  const info = document.getElementById('result-info');
+  if (query)
+    info.innerHTML = `<strong>${numFound.toLocaleString()}</strong> results for "<em>${query}</em>"`;
+  else
+    info.innerHTML = `<strong>${numFound.toLocaleString()}</strong> products`;
+}
+
+function renderActivePills() {
+  const el = document.getElementById('active-filters');
+  const pills = [];
+  if (state.category) pills.push({label:`Category: ${state.category}`, clear:()=>clearFacet('category')});
+  if (state.brand)    pills.push({label:`Brand: ${state.brand}`, clear:()=>clearFacet('brand')});
+  if (state.minPrice||state.maxPrice) pills.push({label:`$${state.minPrice||0} – $${state.maxPrice||'∞'}`, clear:clearPrice});
+  el.innerHTML = pills.map((p,i)=>
+    `<span class="filter-pill" data-i="${i}"><span class="x">✕</span> ${p.label}</span>`
+  ).join('');
+  el.querySelectorAll('.filter-pill').forEach((el,i)=>el.addEventListener('click',pills[i].clear));
+}
+
+function renderPagination(total, current) {
+  const pg = document.getElementById('pagination');
+  if (total<=1){ pg.innerHTML=''; return; }
+  let h = `<button class="pg-btn" onclick="gotoPage(${current-1})" ${current===1?'disabled':''}>‹</button>`;
+  const s=Math.max(1,current-2), e=Math.min(total,current+2);
+  if(s>1) h+=`<button class="pg-btn" onclick="gotoPage(1)">1</button>${s>2?'<span style="padding:0 .25rem;line-height:36px;color:var(--muted)">…</span>':''}`;
+  for(let i=s;i<=e;i++) h+=`<button class="pg-btn ${i===current?'active':''}" onclick="gotoPage(${i})">${i}</button>`;
+  if(e<total) h+=`${e<total-1?'<span style="padding:0 .25rem;line-height:36px;color:var(--muted)">…</span>':''}<button class="pg-btn" onclick="gotoPage(${total})">${total}</button>`;
+  h+=`<button class="pg-btn" onclick="gotoPage(${current+1})" ${current===total?'disabled':''}>›</button>`;
+  pg.innerHTML=h;
+}
+
+function showSkeleton() {
+  document.getElementById('results-grid').innerHTML = Array(8).fill(0).map(()=>`
+    <div class="skeleton-card">
+      <div class="skel sk-banner"></div>
+      <div class="skel sk-line w60"></div>
+      <div class="skel sk-line h20 w80"></div>
+      <div class="skel sk-line w100"></div>
+      <div class="skel sk-line w100"></div>
+      <div style="display:flex;justify-content:space-between;margin-top:.5rem">
+        <div class="skel sk-line h20" style="width:30%"></div>
+        <div class="skel sk-line" style="width:25%"></div>
+      </div>
+    </div>`).join('');
+}
+
+function showError(msg) {
+  document.getElementById('results-grid').innerHTML=`<div class="empty-wrap"><div class="empty-icon">⚠️</div><h2>Something went wrong</h2><p>${msg}</p></div>`;
+}
+
+// ─── FACET & FILTER HELPERS ──────────────────────────────────────────────────
+function applyFacet(field, val) {
+  state[field] = state[field]===val ? '' : val;
+  state.page = 1;
+  doSearch();
+}
+function clearFacet(field) { state[field]=''; state.page=1; doSearch(); }
+function clearPrice() {
+  state.minPrice=''; state.maxPrice='';
+  document.getElementById('min-price').value='';
+  document.getElementById('max-price').value='';
+  state.page=1; doSearch();
+}
+function gotoPage(p) { state.page=p; doSearch(); window.scrollTo({top:0,behavior:'smooth'}); }
+
+// ─── AUTOCOMPLETE ────────────────────────────────────────────────────────────
+async function fetchAC(q) {
+  if(!q||q.length<2){ closeAC(); return; }
+  try {
+    const res   = await fetch('/autocomplete?q='+encodeURIComponent(q));
+    const items = await res.json();
+    const list  = document.getElementById('ac-list');
+    if(!items.length){ closeAC(); return; }
+    list.style.display='block';
+    list.innerHTML = items.map(it=>
+      `<div class="ac-item" onclick="pickAC('${it.title.replace(/'/g,"\\'")}')">
+        <span class="ac-icon">🔍</span>
+        <div><div class="ac-title">${it.title}</div><div class="ac-meta">${it.brand} · ${it.category}</div></div>
+      </div>`
+    ).join('');
+  } catch{ closeAC(); }
+}
+function pickAC(val) {
+  const inp = document.getElementById('search-input');
+  inp.value = val; state.q=val; state.page=1;
+  closeAC(); doSearch(); updateClearBtn();
+}
+function closeAC() { document.getElementById('ac-list').style.display='none'; }
+function updateClearBtn() {
+  document.getElementById('clear-btn').style.display = document.getElementById('search-input').value ? 'flex':'none';
+}
+
+// ─── EVENT LISTENERS ─────────────────────────────────────────────────────────
+document.getElementById('search-btn').addEventListener('click', () => {
+  state.q=document.getElementById('search-input').value.trim();
+  state.page=1; closeAC(); doSearch();
+});
+document.getElementById('search-input').addEventListener('keydown', e => {
+  if(e.key==='Enter'){ state.q=e.target.value.trim(); state.page=1; closeAC(); doSearch(); }
+});
+document.getElementById('search-input').addEventListener('input', e => {
+  updateClearBtn();
+  clearTimeout(acTimer);
+  acTimer=setTimeout(()=>fetchAC(e.target.value.trim()),200);
+});
+document.getElementById('clear-btn').addEventListener('click', () => {
+  document.getElementById('search-input').value='';
+  state.q=''; state.page=1;
+  updateClearBtn(); closeAC(); doSearch();
+});
+document.addEventListener('click', e=>{ if(!e.target.closest('.search-wrapper')) closeAC(); });
+document.getElementById('sort-select').addEventListener('change', e => {
+  state.sort=e.target.value; state.page=1; doSearch();
+});
+document.getElementById('apply-price').addEventListener('click', () => {
+  state.minPrice=document.getElementById('min-price').value.trim();
+  state.maxPrice=document.getElementById('max-price').value.trim();
+  state.page=1; doSearch();
+});
+
+// Initial load
+doSearch();
+</script>
+</body>
+</html>
